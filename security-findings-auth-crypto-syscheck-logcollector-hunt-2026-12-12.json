@@ -1,0 +1,38 @@
+{
+  "repo": "ossec-wazuh",
+  "commit": "e914a46ae3bd9417181c0279e18361fb722163a5",
+  "hunt_date_utc": "2026-12-12",
+  "scope": [
+    "src/os_auth",
+    "src/os_crypto",
+    "src/remoted",
+    "src/client-agent",
+    "src/addagent",
+    "src/syscheckd",
+    "src/logcollector",
+    "TLS/SSH/IPsec/PQ weakened crypto"
+  ],
+  "result": "NONE",
+  "findings": [],
+  "exclusions_honored": [
+    "remoted !id! UINT_MAX overflow",
+    "syslog TCP OS_RecvTCPBuffer overflow",
+    "remoted TCP ErrorExit on accept",
+    "remoted.verify_msg_id=0 replay",
+    "authd pool exhaustion exit",
+    "agentless SSH host-key auto-accept",
+    "ASA/PIX ssh -c des",
+    "OS_IsValidIP dotted-quad netmask ACL bypass",
+    "integratord /tmp files",
+    "Blowfish weak as standalone"
+  ],
+  "near_misses": [
+    "authd -i -f force-replace / antiquity < 0",
+    "authd parallel keyfile race",
+    "prefilter_cmd popen filename injection",
+    "create_db PATH_MAX underflow unreachable on Linux",
+    "seechanges path .. with report_changes",
+    "agent name .. path skew",
+    "TLS 1.2 cipher list legacy suites (omitted symmetric)"
+  ]
+}
