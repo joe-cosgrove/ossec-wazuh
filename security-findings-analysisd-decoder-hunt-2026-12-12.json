@@ -1,0 +1,33 @@
+{
+  "hunt": "analysisd-decoder-alerts-dbd-2026-12-12",
+  "commit": "e914a46ae3bd9417181c0279e18361fb722163a5",
+  "findings": [
+    {
+      "severity": "high",
+      "location": "src/shared/read-alert.c",
+      "title": "GetAlertData syscheck filename strip heap underflow on empty Integrity line",
+      "description": "When issyscheck is set and the first log line is exactly \"Integrity checksum changed for: '\" (33 chars), GetAlertData strdup(str+33) yields an empty string then executes filename[strlen(filename)-1]='\\0'. Length 0 makes the index wrap and writes one NUL immediately before the heap chunk (ASan: heap-buffer-overflow WRITE size 1).",
+      "impact": "Heap metadata corruption in alert consumers (dbd, maild, csyslogd, integratord). Crash under hardening; plausible code execution with heap grooming as those daemon users.",
+      "verified": true,
+      "status": "active",
+      "attack_path": "1. Attacker controls a registered agent.\n2. Via multiline full_log / GetAlertData field smuggling, produce an alert whose group contains \"syscheck\" and whose first log line is exactly \"Integrity checksum changed for: '\".\n3. dbd/maild/csyslogd/integratord call GetAlertData.\n4. Empty strdup + filename[-1]=0 corrupts the heap.",
+      "evidence": [
+        "src/shared/read-alert.c:236-238",
+        "src/shared/read-alert.c:415-420",
+        "src/analysisd/alerts/log.c:279-333",
+        "ASan replica: WRITE of size 1 one byte before 1-byte strdup region"
+      ],
+      "remediation": "Only strip a trailing quote when strlen(filename) > 0 and filename ends with '\''. Reject empty captures. Prevent log-body lines from being parsed as structured alert fields.",
+      "why_new": "Distinct memory-corruption bug in the syscheck filename strip, not the already-reported smuggling→RCE/alertid-SQLi impacts, and not nested-alert/rootcheck/doDiff/JSON rootcheck issues.",
+      "poc_video_notes": "No live manager lab. ASan C replicas of the exact GetAlertData strip and of a smuggled alert file shape confirmed the heap underflow write."
+    }
+  ],
+  "negatives": [
+    "syscheck/rootcheck location fopen ../ needs intermediate dirs",
+    "syscheck sn_size underflow wraps in-buffer only",
+    "plugin decoders bounded; sonicwall category NUL near-miss",
+    "accumulator/cdb/exec/getloglocation no new MEDIUM+ chain",
+    "os_dbd: only already-reported fields remain injectable; user/fulllog escaped",
+    "os_xml local-only; Lua not on analysisd agent path"
+  ]
+}
