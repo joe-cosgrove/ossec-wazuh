@@ -1,0 +1,69 @@
+{
+  "commit": "9b28d441dd556d26ae284ed5bd71e22032425e1b",
+  "hunt_date": "2026-12-18",
+  "scope": [
+    "active-response/ (excl. route-null.sh, win/netsh.cmd, win/restart-ossec.cmd, ossec-tweeter.sh)",
+    "contrib/ (excl. ossec2mysql.pl)",
+    "integrations/slack+pagerduty beyond /tmp sourcing",
+    "src/os_execd/ beyond CreateProcess quote-break and .cmd reparse",
+    "src/os_crypto/ Blowfish HNDL evaluation",
+    "src/os_auth beyond TLS 1.2 / authd.pass / pool",
+    "src/remoted beyond TCP ErrorExit / length / allowed-ips",
+    "src/client-agent",
+    "src/os_maild",
+    "src/monitord",
+    "src/agentlessd beyond DES / host-key auto-accept",
+    "src/win32/ui CreateProcess",
+    "src/analysisd/alerts/exec.c, log.c",
+    "hardcoded credentials / default keys"
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "location": "active-response/firewalls/ipfw_mac.sh",
+      "title": "Darwin IPFW active response accepts keyword hostnames any/me and denies all traffic",
+      "description": "analysisd only allows active-response srcip values matching ^[a-zA-Z.:_0-9-]*$ (CRAFTED_IP). That regex permits the hostnames any and me. Stock Linux firewall-drop.sh rejects values that are neither *.* nor *:* before calling iptables. The Darwin IPFW script that fw-check.sh installs in place of firewall-drop.sh (when pfctl is absent) does not validate address shape. On add it runs ipfw deny ip from ${IP} to any and deny ip from any to ${IP}. With IP=any this becomes deny ip from any to any; with IP=me (IPFW local-interfaces keyword) it isolates the host. make install copies firewalls/*.sh into active-response/bin/, and fw-check.sh execute is designed to replace firewall-drop.sh with this script on Darwin without pfctl. Default ossec.conf binds firewall-drop at rule level >= 6 with location=local.",
+      "impact": "Complete network denial of service as root on the Darwin agent or manager that executes the AR: all IP traffic is dropped until the IPFW set is cleared or the timeout delete path removes the matching rules. Combined with the known Wazuh remoted [id] (name) ip location prefix, a remote agent event can be misclassified as manager-local AR and fire this on the manager.",
+      "attack_path": "1. Host is Darwin where fw-check.sh selected ipfw_mac.sh as firewall-drop.sh (no pfctl), or an operator sets executable to ipfw_mac.sh. Default config already binds firewall-drop at level >= 6.\n2. Attacker controls a registered agent key.\n3. Agent emits an alert-capable log whose decoded srcip is any or me (CRAFTED_IP allows both), e.g. Did not receive identification string from any via ssh-scan2 / rule 5706 (level 6).\n4. White-list checks do not include any/me.\n5. OS_Exec → execd (root) → ipfw_mac.sh add - any … → ipfw deny ip from any to any blackholes the host.",
+      "evidence": [
+        "active-response/firewalls/ipfw_mac.sh:51-55",
+        "active-response/firewall-drop.sh:53-57",
+        "src/init/fw-check.sh:26-34",
+        "src/init/fw-check.sh:45-48",
+        "src/Makefile:436-442",
+        "contrib/debian-packages/ossec-hids-agent/debian/patches/01_makefile.patch:50-52",
+        "src/analysisd/analysisd.c:993-1000",
+        "src/analysisd/alerts/exec.c:30-36",
+        "src/analysisd/alerts/exec.c:83-92",
+        "src/os_execd/execd.c:125-128",
+        "etc/ossec.conf:118-127",
+        "etc/ossec_decoders/ssh_decoders.xml:158-162",
+        "etc/rules/sshd_rules.xml:62-67"
+      ],
+      "remediation": "Reject anything that is not a literal IPv4/IPv6 address before calling ipfw (mirror Linux firewall-drop’s *.* / *:* case, plus OS_IsValidIP). Explicitly deny IPFW keywords any, me, all, and leading - options. Prefer table-based adds of validated addresses over inlining the attacker string into from/to rule syntax.",
+      "verified": true
+    }
+  ],
+  "blowfish_hndl_evaluation": {
+    "reported": false,
+    "summary": "Remoted uses Blowfish-CBC with MD5-derived keys and a fixed IV; on-path harvest of ciphertext is possible, but there is no classical asymmetric KEX for CRQC HNDL. Decrypt after later client.keys theft works (no PFS) but is not a standalone on-path cryptanalytic chain.",
+    "evidence": [
+      "src/os_crypto/shared/keys.c:77-98",
+      "src/os_crypto/blowfish/bf_op.c:24-36",
+      "src/os_crypto/shared/msgs.c:192-197",
+      "src/os_crypto/shared/msgs.c:471-475"
+    ]
+  },
+  "negatives": [
+    "Other AR scripts gated by CRAFTED_IP; Linux fw address-shape checks; FreeBSD ipfw table does not treat any as rule keyword",
+    "ossec-slack ALERTFULL $() FP (no re-parse)",
+    "integrations beyond /tmp sourcing — no second RCE",
+    "Unix execd argv-safe",
+    "win32/ui run_cmd dead; service APIs for start/stop",
+    "contrib host backticks same excluded class as ossec2mysql",
+    "os_auth/remoted/client-agent remaining issues in exclusion list",
+    "maild/monitord — DATA already flagged; sign_log metadata only",
+    "agentlessd popen/diff from admin config; passlist 744 blocked by 0550 parents",
+    "No live hardcoded production credentials"
+  ]
+}
