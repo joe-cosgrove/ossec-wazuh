@@ -1,0 +1,48 @@
+{
+  "repo": "ossec-wazuh",
+  "commit": "9b28d441dd556d26ae284ed5bd71e22032425e1b",
+  "hunt": "memsafe-rootcheck-path-privilege-2026-12-18",
+  "detected_at_utc": "2026-12-18T13:18:34Z",
+  "result": "1 NEW HIGH",
+  "findings": [
+    {
+      "severity": "high",
+      "location": "src/analysisd/decoders/rootcheck.c",
+      "title": "RK_File agent cache has no MAX_AGENTS bound; one agent can OOB-corrupt analysisd",
+      "description": "DecodeRootcheck's RK_File walks rk_agent_ips[MAX_AGENTS] with while (rk_agent_ips[i] != NULL) and, on a miss, assigns rk_agent_ips[i] = strdup(agent) with no i < MAX_AGENTS check. Syscheck DB_File correctly rejects i == MAX_AGENTS. After 256 distinct lf->location values are cached, the next lookup reads and writes past the array into adjacent BSS (rk_agent_fps). A single registered agent fully controls the location suffix after remoted's [id] (name) ip-> prefix by sending crafted ROOTCHECK_MQ payloads, so 256 enrollments are not required. ASan with a reduced MAX_AGENTS confirms global-buffer-overflow in RK_File.",
+      "impact": "Remote memory corruption in ossec-analysisd as the analysisd user (ossecr after privsep/chroot). Reliable crash (manager HIDS DoS); plausible code execution with BSS/heap grooming. One authenticated agent can take down or compromise the event pipeline.",
+      "verified": true,
+      "status": "active",
+      "attack_path": "1. Attacker controls a registered OSSEC agent.\n2. Agent sends 256 encrypted ROOTCHECK_MQ events with distinct location suffixes, e.g. 9:suffixN:rootcheck text.\n3. remoted prefixes [id] (name) ip->; OS_CleanMSG sets lf->location to (name) ip->suffixN.\n4. Each suffix is a new RK_File cache entry under /queue/rootcheck/ (single filename component).\n5. The 257th distinct suffix sets i == MAX_AGENTS; OOB read/write corrupts analysisd memory.",
+      "evidence": [
+        "src/analysisd/decoders/rootcheck.c:26-27",
+        "src/analysisd/decoders/rootcheck.c:75-87",
+        "src/analysisd/decoders/rootcheck.c:144",
+        "src/analysisd/decoders/syscheck.c:205-207",
+        "src/headers/defs.h:68-69",
+        "src/headers/mq_op.h:19",
+        "src/shared/mq_op.c:71-85",
+        "src/remoted/secure.c:286-294"
+      ],
+      "remediation": "Mirror DB_File: if i == MAX_AGENTS, log an error and return NULL without assigning. Prefer a hash map keyed by location. Optionally cap distinct locations per agent id.",
+      "poc_video_notes": "No live manager/agent lab in this at-rest scan. ASan C replica of RK_File with MAX_AGENTS=4 aborted with global-buffer-overflow on the while (rk_agent_ips[i] != NULL) read after four unique keys. Attack chain confirmed by tracing agent-controlled location suffixes through remoted SECURE_MQ and OS_CleanMSG into RK_File."
+    }
+  ],
+  "near_misses": [
+    "FillEvent after failed DecodeSum: strdup(NULL) crash needs non-default alert_new_files",
+    "sonicwall category strncpy(7) without NUL: strcmp targets too short for practical exploit",
+    "DecodeSyscheck DB_File ../: intermediate (name) ip->token dir must exist",
+    "execd/authd privilege retention: by design / previously noted without new chain",
+    "lists malloc(vlen) without NUL: needs custom address match_value rules"
+  ],
+  "exclusions_honored": [
+    "ossecalert_decoder fopen",
+    "doDiff hostname",
+    "GetAlertData filename[-1]",
+    "read_multiline",
+    "read_snortfull",
+    "csyslogd field_add",
+    "integratord /tmp",
+    "remoted TCP ErrorExit"
+  ]
+}
