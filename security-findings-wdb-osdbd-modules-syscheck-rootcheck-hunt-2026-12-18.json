@@ -1,0 +1,6 @@
+{
+  "hunt": "wdb-osdbd-modules-syscheck-rootcheck-2026-12-18",
+  "result": "none",
+  "findings": [],
+  "notes": "No new HIGH/CRITICAL complete attack chains in scoped sinks. os_dbd location/PostgreSQL IP SQLi already flagged; wazuh_db parameterized; seechanges filter holds; prefilter_cmd and oscap require admin/config; rootcheck ps/netstat not attacker-controlled."
+}
