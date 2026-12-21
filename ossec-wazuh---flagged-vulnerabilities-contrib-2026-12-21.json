@@ -1,0 +1,30 @@
+[
+  {
+    "severity": "HIGH",
+    "title": "ossec2snorby host2ip shell RCE via alert User/hostname",
+    "location": "contrib/ossec2snorby/ossec2snorby.pl:563-597",
+    "attack_path": "Deploy ossec2snorby with resolve=1 (default) → attacker triggers alert with malicious User: and no Src IP octet (Windows EvtLog / PAM session) → host2ip runs `host $user` → RCE",
+    "evidence": [
+      "contrib/ossec2snorby/ossec2snorby.pl:141",
+      "contrib/ossec2snorby/ossec2snorby.pl:280-298",
+      "contrib/ossec2snorby/ossec2snorby.pl:370-379",
+      "contrib/ossec2snorby/ossec2snorby.pl:574",
+      "contrib/ossec2snorby/ossec2snorby.pl:591",
+      "etc/ossec_decoders/windows_decoders.xml:410-416"
+    ]
+  },
+  {
+    "severity": "HIGH",
+    "title": "active-list.pl MySQL injection via unanchored IP validation",
+    "location": "contrib/active-list.pl:45-82",
+    "attack_path": "Enable active-list.pl as AR → attacker-influenced srcip 1.2.3.4\"; DROP… passes unanchored regex (or non-IP path skips exit) → concatenated into SELECT/INSERT/UPDATE/DELETE",
+    "evidence": [
+      "contrib/active-list.pl:45-53",
+      "contrib/active-list.pl:61",
+      "contrib/active-list.pl:65",
+      "contrib/active-list.pl:71",
+      "contrib/active-list.pl:78",
+      "src/analysisd/alerts/exec.c:83-92"
+    ]
+  }
+]

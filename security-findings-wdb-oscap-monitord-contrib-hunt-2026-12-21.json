@@ -1,0 +1,62 @@
+{
+  "commit": "8ef2e0ee88840684be07cb79775df983ce4500da",
+  "hunt_date": "2026-12-21",
+  "scope": [
+    "src/wazuh_db/ (wdb.c, wdb_agent.c, wdb_fim.c, wdb_pm.c, wdb.h)",
+    "src/wazuh_modules/ (wm_oscap.c, wm_exec.c, wmodules.c)",
+    "wodles/oscap/oscap.py",
+    "src/analysisd/ JSON output and decoder plugins beyond prior reports",
+    "src/monitord/ log rotation/compression",
+    "src/reportd/",
+    "src/util/",
+    "contrib/ except ossec2mysql.pl, ossec2mysqld.pl, ossectop.pl"
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "location": "contrib/ossec2snorby/ossec2snorby.pl",
+      "title": "ossec2snorby host2ip interpolates alert User/hostname into shell via Perl backticks",
+      "description": "host2ip() builds `$CMD=`host $host …`` and `$CMD=`host $host.$domain.`` with no escaping. resolve defaults to 1. When an alert has User: but no Src IP IP octet match, the end-of-record path calls host2ip($user). Windows EvtLog decoder extracts user with (.+) and often omits srcip; PAM session-opened extracts user without srcip. Attempted usernames on failed Windows logons are remotely attacker-controlled.",
+      "impact": "Remote command execution as the user running ossec2snorby.pl (often a privileged OSSEC/integration account) whenever the contrib Snorby importer is deployed with default DNS resolution.",
+      "attack_path": "1. Deploy contrib/ossec2snorby/ossec2snorby.pl with resolve=1 (default).\n2. Trigger an alert whose decoded User contains shell metacharacters and that lacks a Src IP: line with an IPv4 literal (Windows EvtLog failed logon is the cleanest remote case; PAM session opened for user \\S+ also works).\n3. Parser sets $user from User: (.*)$ or User Name: (\\S+).\n4. Because $srcip is undef, host2ip($u) runs.\n5. Payload evil`id` / evil;id / evil$(id) executes via /bin/sh -c from Perl qx.",
+      "evidence": [
+        "contrib/ossec2snorby/ossec2snorby.pl:141",
+        "contrib/ossec2snorby/ossec2snorby.pl:253-277",
+        "contrib/ossec2snorby/ossec2snorby.pl:280-298",
+        "contrib/ossec2snorby/ossec2snorby.pl:370-379",
+        "contrib/ossec2snorby/ossec2snorby.pl:563-597",
+        "etc/ossec_decoders/windows_decoders.xml:410-416",
+        "etc/ossec_decoders/pam_decoders.xml:57-61",
+        "src/analysisd/alerts/log.c:160-161"
+      ],
+      "remediation": "Never pass alert fields to the shell. Use Net::DNS / getaddrinfo, or force quotemeta/escapeshellarg around $host. Validate hostnames to [A-Za-z0-9.-] before any lookup. Prefer resolve=0 unless needed.",
+      "verified": true,
+      "distinct_from": "Excluded ossectop.pl / ossec2mysql*.pl host $alerthost findings — different script, default resolve=1, and primary sink is User: (Windows/PAM) not only alerthost DNS."
+    },
+    {
+      "severity": "high",
+      "location": "contrib/active-list.pl",
+      "title": "active-list.pl MySQL injection via unanchored IP regex and missing exit on invalid IP",
+      "description": "IP validation uses m/^(\\d\\d?\\d?)\\.(\\d\\d?\\d?)\\.(\\d\\d?\\d?)\\.(\\d\\d?\\d?)/ without a terminating $ so 1.2.3.4\"; DROP… is accepted. The else branch for non-matching IPs WriteLogs but does not exit. $ipAddr is concatenated into SELECT/INSERT/UPDATE/DELETE strings. alertId/ruleId are also concatenated unquoted (normally numeric from execd).",
+      "impact": "When this contrib AR is enabled, attacker-influenced srcip (or argv-shifted tokens) can read/modify/delete rows in the suspicious-IP MySQL database; multi-statement configs allow broader DB damage.",
+      "attack_path": "1. Configure active-list.pl as an active-response executable.\n2. Fire AR with srcip (or space-shifted argv) set to 1.2.3.4\"; DROP TABLE ip_addresses;-- or a non-IP payload x\"; DROP… (no-exit path).\n3. execd passes argv: add <user> <ip> <time.ftell> <ruleid> …\n4. Validator accepts unanchored IPv4 prefix or continues after invalid IP.\n5. prepare('… \"' . $ipAddr . '\" …') executes attacker SQL.",
+      "evidence": [
+        "contrib/active-list.pl:45-53",
+        "contrib/active-list.pl:60-82",
+        "src/analysisd/alerts/exec.c:83-92",
+        "src/os_execd/execd.c:356-383"
+      ],
+      "remediation": "exit 1 after invalid IP. Anchor the IPv4 regex with $ (or use a strict inet parser). Use DBI placeholders for all bind values; never interpolate $ipAddr/$alertId/$ruleId into SQL text.",
+      "verified": true
+    }
+  ],
+  "negatives": [
+    "wazuh_db: no unix listen socket; all first-party SQL parameterized; agent DB name from keystore + OS_IsValidName",
+    "wm_oscap/wm_exec/oscap.py: config-only argv; Unix execve no shell; ElementTree on local ARF",
+    "monitord: fixed dated log paths only; report email = already-reported SMTP DATA class",
+    "reportd/util: admin CLI; keystore-gated agent ids; no alert-field shell/SQL sinks",
+    "analysisd JSON: cJSON escapes string values; rootcheck compliance key inject is integrity-only",
+    "decoder plugins: ossecalert PT already reported; no new shell/SQL in pf/sonicwall/symantecws",
+    "other contrib: ossec_report_contrib (stats only), ossec2rss htmlspecialchars, util.sh domain regex, zeromq_pubsub subscriber-only"
+  ]
+}
