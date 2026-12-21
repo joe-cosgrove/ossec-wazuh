@@ -1,0 +1,52 @@
+{
+  "hunt": "auth-crypto-protocol-2026-12-21",
+  "commit": "8ef2e0ee",
+  "result": "1 NEW HIGH",
+  "excluded_honored": [
+    "authd TLS 1.2 classical suites",
+    "authd no -P / short -P / pool DoS",
+    "TCP remoted signed length",
+    "remoted TCP ErrorExit on accept",
+    "agentless ASA/PIX ssh -c des",
+    "integrator /tmp predictable",
+    "ruleset HTTP zip-slip",
+    "OS_IsValidIP dotted-quad netmask",
+    "rootcheck ifconfig interpolation",
+    "agentless host-key auto-accept",
+    "verify_msg_id=0 replay",
+    "Blowfish static IV alone"
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "location": "src/os_crypto/shared/msgs.c",
+      "title": "Remoted Blowfish channel uses one per-agent key with no direction binding, so key holders can forge manager→agent #!-execd / FILE_UPDATE control messages.",
+      "description": "CreateSecMSG and ReadSecMSG use the same keys->keyentries[id]->key for agent→manager and manager→agent traffic. Integrity is unkeyed MD5 inside the ciphertext; there is no direction bit or separate manager credential. Agents accept any valid #!- control header after decrypt (EXECD_HEADER, FILE_UPDATE_HEADER). An attacker who obtains an agent key and can deliver packets as the manager (UDP spoof to the connected peer or on-path MITM) can mint new privileged active-response and file-update commands. Distinct from verify_msg_id=0 ciphertext replay and from static-IV malleability without a key.",
+      "impact": "Stolen or enrolled agent key plus network position to impersonate the manager yields root/LocalSystem active response on that agent and shared-config write primitives.",
+      "verified": true,
+      "status": "active",
+      "attack_path": "1. Obtain agent key from client.keys (manager/agent), backup, or enrollment compromise.\n2. Construct CreateSecMSG-equivalent ciphertext for payload #!-execd <ar-command>… (or #!-up file) with counters accepted by the agent.\n3. Inject to the agent remoted socket with manager source (spoof/MITM).\n4. Agent ReadSecMSG decrypts with the agent key; IsValidHeader routes to execd / FILE_UPDATE as if from the manager.",
+      "evidence": [
+        "src/os_crypto/shared/msgs.c:178-197",
+        "src/os_crypto/shared/msgs.c:372-475",
+        "src/os_crypto/shared/keys.c:77-98",
+        "src/headers/rc.h:16-25",
+        "src/client-agent/receiver.c:69-104",
+        "src/client-agent/receiver-win.c:110-160",
+        "src/remoted/ar-forward.c:104-112",
+        "src/os_crypto/blowfish/bf_op.c:24-36"
+      ],
+      "remediation": "Bind direction in a keyed MAC or use separate send/receive keys; migrate to authenticated encryption (e.g. AES-GCM). Never interpret control headers based only on decryption with the agent event key."
+    }
+  ],
+  "checked_no_new_medium_plus": [
+    "agentless generic/integrity/foundry beyond known host-key and ASA/PIX DES",
+    "agentlessd popen/system host/options (admin config)",
+    "Blowfish static IV bit-flip without key",
+    "verify_msg_id=0 (already reported)",
+    "addagent keygen / Windows srandom(time) nonce",
+    "TLS outside authd / IPsec / hardcoded secrets",
+    "check_cert CN=* (CA-gated near-miss)",
+    "dynamic !id! cleartext without key"
+  ]
+}
