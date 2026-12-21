@@ -1,0 +1,23 @@
+{
+  "findings": [
+    {
+      "severity": "high",
+      "location": "src/os_crypto/md5_sha1/md5_sha1_op.c",
+      "title": "Syscheck prefilter_cmd concatenates unquoted filenames into popen, yielding root RCE (CVE-2015-3222 sibling).",
+      "description": "When <prefilter_cmd> is set, OS_MD5_SHA1_File builds snprintf(cmd, \"%s %s\", prefilter_cmd, fname) and runs popen(cmd) with no quoting. Filenames with shell metacharacters become extra commands. ossec-syscheckd stays root. Config only stats the first token, so values like /bin/sh -c … are accepted. Shared agent.conf can set prefilter_cmd with no remote_commands gate. This is the same class as CVE-2015-3222 (seechanges system(diff)), which gained filter()/quoting while prefilter_cmd was left unquoted.",
+      "impact": "Root command execution on Unix agents/managers where prefilter_cmd is enabled and either a monitored tree is writable by a lesser user, or the manager pushes agent.conf. Full host compromise of the HIDS endpoint.",
+      "verified": true,
+      "status": "active",
+      "attack_path": "1. Operator sets <prefilter_cmd> to an existing binary (or manager pushes that via agent.conf) and monitors a user-writable directory with MD5/SHA1/check_all.\n2. Local attacker creates a file named like x; chmod u+s /tmp/stage;# under that tree.\n3. Syscheck DB build or scan calls OS_MD5_SHA1_File with that path.\n4. popen runs the injected command as root.",
+      "evidence": [
+        "src/os_crypto/md5_sha1/md5_sha1_op.c:34-50",
+        "src/syscheckd/create_db.c:124-132",
+        "src/syscheckd/run_check.c:383-397",
+        "src/config/syscheck-config.c:888-908",
+        "src/syscheckd/config.c:49-58"
+      ],
+      "remediation": "Pass the filename as a separate execve argv (no shell), or reuse seechanges-style filter()/trusted paths. Reject metacharacters in filenames. Gate agent.conf prefilter_cmd behind an explicit opt-in like logcollector.remote_commands. Drop syscheckd privileges where possible.",
+      "poc_video_notes": "No live syscheckd GUI lab; confirmed with a local shell replica of snprintf+popen using /bin/cat and a filename containing '; touch pwned;', which created pwned. Also confirmed /bin/sh -c 'touch pwned-mgr' style prefilter executes as the calling user."
+    }
+  ]
+}
