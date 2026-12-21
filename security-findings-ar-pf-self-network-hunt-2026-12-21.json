@@ -1,0 +1,34 @@
+{
+  "findings": [
+    {
+      "severity": "high",
+      "location": "active-response/firewalls/pf.sh",
+      "title": "PF active response accepts self:network / interface :network keywords and blackholes LAN traffic.",
+      "description": "analysisd only allows active-response srcip values matching ^[a-zA-Z.:_0-9-]*$ (CRAFTED_IP). That regex permits PF table address tokens self, self:network, egress, en0:network, em0:network, and similar interface/group specs. Stock Linux firewall-drop.sh rejects values that are neither *.* nor *:* before calling iptables. The PF script that fw-check.sh installs in place of firewall-drop.sh on OpenBSD, FreeBSD with pf_enable, and Darwin with pfctl does not validate address shape. On add it runs pfctl -t $TABLE -T add ${IP}. Documented OSSEC PF rules (install.sh AddPFTable) are block in quick from <ossec_fwtable> to any and block out quick from any to <ossec_fwtable>. pf.conf(5) expands self:network to all attached network prefixes, so LAN/gateway prefixes enter the blacklist and the stock block rules isolate the host. make install copies firewalls/*.sh into active-response/bin/, and fw-check.sh execute (debian packaging runs it before copy) replaces firewall-drop.sh with pf.sh on PF platforms. Default ossec.conf binds firewall-drop at rule level >= 6 with location=local.",
+      "impact": "Network denial of service as root on OpenBSD/FreeBSD-PF/Darwin-PF agents or managers that execute the AR: LAN and typically default-gateway connectivity is blocked for the AR timeout (default 600s), repeatable. Combined with the known Wazuh remoted [id] (name) ip location prefix, a remote agent event can be misclassified as manager-local AR and fire this on the manager. On modern Darwin pfctl is present, so this is the live path rather than the already-reported ipfw_mac.sh any/me issue.",
+      "verified": true,
+      "status": "active",
+      "attack_path": "1. Host is OpenBSD, FreeBSD with PF, or Darwin with pfctl where fw-check selected pf.sh as firewall-drop.sh (or operator sets executable to pf.sh). ossec_fwtable configured as install.sh documents. Default config binds firewall-drop at level >= 6.\n2. Attacker controls a registered agent key.\n3. Agent emits an alert-capable log whose decoded srcip is self:network (CRAFTED_IP allows it), e.g. Did not receive identification string from self:network via ssh-scan2 / rule 5706 (level 6).\n4. White-list checks are dotted IP literals only — no match.\n5. OS_Exec → execd (root) → pf.sh add - self:network … → pfctl -t ossec_fwtable -T add self:network → LAN prefixes blacklisted → stock block in/out rules isolate the host.",
+      "evidence": [
+        "active-response/firewalls/pf.sh:31-35",
+        "active-response/firewalls/pf.sh:68-79",
+        "active-response/firewall-drop.sh:53-57",
+        "src/init/fw-check.sh:10-41",
+        "src/init/fw-check.sh:45-48",
+        "src/Makefile:436-442",
+        "contrib/debian-packages/ossec-hids-agent/debian/patches/01_makefile.patch:50-52",
+        "install.sh:878-894",
+        "install.sh:1174-1194",
+        "src/analysisd/analysisd.c:993-1000",
+        "src/analysisd/alerts/exec.c:30-36",
+        "src/analysisd/alerts/exec.c:83-92",
+        "etc/ossec.conf:118-127",
+        "etc/ossec.conf:67-71",
+        "etc/ossec_decoders/ssh_decoders.xml:158-162",
+        "etc/rules/sshd_rules.xml:62-67"
+      ],
+      "remediation": "Reject anything that is not a literal IPv4/IPv6 address before calling pfctl (mirror Linux firewall-drop’s *.* / *:* case, plus OS_IsValidIP). Explicitly deny PF tokens self, egress, bare interface/group names, and values containing :network / :broadcast / :peer / :0.",
+      "poc_video_notes": "Video not feasible: no OpenBSD/FreeBSD/Darwin PF host in this Linux at-rest scan. Confirmed by tracing CRAFTED_IP acceptance of self:network, pf.sh missing shape check, install.sh ossec_fwtable block rules, pf.conf(5) self:network expansion, fw-check PF selection, and default firewall-drop binding."
+    }
+  ]
+}
